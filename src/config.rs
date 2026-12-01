@@ -4,6 +4,7 @@
 //! (optionally via `.env`); everything else is a code constant.
 
 use std::env;
+use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -18,6 +19,13 @@ const DEFAULT_PORT: u16 = 8060;
 const DEFAULT_LLM_BASE_URL: &str = "http://127.0.0.1:9000";
 const DEFAULT_LLM_MODEL: &str = "qwen3.8-27b";
 
+// common-resource MariaDB (prod VPC). The tunnel targets the instance's own private IP,
+// so MariaDB sees connections from that address (account host `'mcp_ro'@'10.0.136.68'`).
+const MARIADB_SSM_REGION: &str = "ap-northeast-2";
+const MARIADB_SSM_TARGET: &str = "i-03f271b77ecd9f548";
+const MARIADB_REMOTE_HOST: &str = "10.0.136.68";
+const MARIADB_REMOTE_PORT: u16 = 3306;
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub port: u16,
@@ -25,6 +33,7 @@ pub struct Config {
     pub android: AndroidConfig,
     pub chrome: ChromeConfig,
     pub local_llm: LocalLlmConfig,
+    pub mariadb: MariadbConfig,
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +71,62 @@ pub struct LocalLlmConfig {
     pub retention: Duration,
     pub image_roots: Vec<PathBuf>,
     pub memory_directory: PathBuf,
+}
+
+/// Read-only MariaDB access through an on-demand AWS SSM port-forwarding tunnel.
+#[derive(Clone)]
+pub struct MariadbConfig {
+    /// AWS CLI v2 executable; session-manager-plugin must be installed alongside.
+    pub aws_path: String,
+    pub region: String,
+    /// EC2 instance the SSM session runs on.
+    pub target_instance: String,
+    /// MariaDB address as seen from `target_instance`.
+    pub remote_host: String,
+    pub remote_port: u16,
+    /// `None` until `MARIADB_USER`/`MARIADB_PASSWORD` are set; tools then report it.
+    pub user: Option<String>,
+    pub password: Option<String>,
+    pub tunnel_open_timeout: Duration,
+    /// Closes the tunnel after this long without DB calls (below SSM's 20-minute idle limit).
+    pub tunnel_idle_timeout: Duration,
+    pub connect_timeout: Duration,
+    /// Server-side `max_statement_time`; the client waits a little longer.
+    pub query_timeout: Duration,
+    pub max_rows: usize,
+    pub max_cell_chars: usize,
+}
+
+impl fmt::Debug for MariadbConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MariadbConfig")
+            .field("aws_path", &self.aws_path)
+            .field("target_instance", &self.target_instance)
+            .field("remote_host", &self.remote_host)
+            .field("user", &self.user)
+            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for MariadbConfig {
+    fn default() -> Self {
+        Self {
+            aws_path: "aws".to_owned(),
+            region: MARIADB_SSM_REGION.to_owned(),
+            target_instance: MARIADB_SSM_TARGET.to_owned(),
+            remote_host: MARIADB_REMOTE_HOST.to_owned(),
+            remote_port: MARIADB_REMOTE_PORT,
+            user: None,
+            password: None,
+            tunnel_open_timeout: Duration::from_secs(60),
+            tunnel_idle_timeout: Duration::from_secs(10 * 60),
+            connect_timeout: Duration::from_secs(15),
+            query_timeout: Duration::from_secs(60),
+            max_rows: 500,
+            max_cell_chars: 2000,
+        }
+    }
 }
 
 impl Default for AndroidConfig {
@@ -138,6 +203,13 @@ impl Config {
             image_roots,
         )?;
 
+        let mut mariadb = MariadbConfig::default();
+        if let Some(v) = env_opt("AWS_CLI_PATH") {
+            mariadb.aws_path = v;
+        }
+        mariadb.user = env_opt("MARIADB_USER");
+        mariadb.password = env::var("MARIADB_PASSWORD").ok().filter(|v| !v.is_empty());
+
         Ok(Self {
             port,
             session: SessionConfig {
@@ -146,6 +218,7 @@ impl Config {
             android,
             chrome: ChromeConfig::default(),
             local_llm,
+            mariadb,
         })
     }
 }

@@ -32,6 +32,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 dotenvy = "0.15"
 url = "2"
+mysql_async = { version = "0.37.1", default-features = false, features = ["minimal-rust"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }
