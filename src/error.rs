@@ -1,7 +1,7 @@
 use std::fmt;
 
 /// Mirrors the Java split between `IllegalArgumentException` (bad input / not found)
-/// and `IllegalStateException` (conflict / queue full / unknown session).
+/// and `IllegalStateException` (conflict / unknown session).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolError {
     Arg(String),
@@ -26,11 +26,6 @@ impl ToolError {
     #[cfg(test)]
     pub fn is_arg(&self) -> bool {
         matches!(self, Self::Arg(_))
-    }
-
-    #[cfg(test)]
-    pub fn is_state(&self) -> bool {
-        matches!(self, Self::State(_))
     }
 }
 

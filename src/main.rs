@@ -2,7 +2,6 @@ mod android;
 mod chrome;
 mod config;
 mod error;
-mod llm;
 mod mariadb;
 mod process;
 mod result;

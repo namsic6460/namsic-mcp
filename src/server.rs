@@ -6,7 +6,6 @@ use rmcp::{ServerHandler, tool_handler};
 use crate::android::AndroidTools;
 use crate::chrome::ChromeTools;
 use crate::config::Config;
-use crate::llm::LlmTools;
 use crate::mariadb::MariadbTools;
 use crate::session::ProjectSessionRegistry;
 
@@ -15,7 +14,6 @@ pub struct AppState {
     pub registry: Arc<ProjectSessionRegistry>,
     pub android: AndroidTools,
     pub chrome: ChromeTools,
-    pub llm: LlmTools,
     pub mariadb: MariadbTools,
 }
 
@@ -27,17 +25,15 @@ impl AppState {
         Ok(Self {
             android: AndroidTools::new(registry.clone(), config.android.clone()),
             chrome: ChromeTools::new(registry.clone(), config.chrome.clone()),
-            llm: LlmTools::new(registry.clone(), config.local_llm.clone())?,
             mariadb: MariadbTools::new(config.mariadb.clone()),
             registry,
         })
     }
 
-    /// Restores device IMEs, stops the Chrome host, fails queued LLM jobs and closes the DB tunnel.
+    /// Restores device IMEs, stops the Chrome host and closes the DB tunnel.
     pub async fn shutdown(&self) {
         self.android.shutdown().await;
         self.chrome.shutdown().await;
-        self.llm.shutdown().await;
         self.mariadb.shutdown().await;
     }
 }
@@ -61,7 +57,6 @@ impl NamsicServer {
         Self::session_router()
             + Self::chrome_router()
             + Self::android_router()
-            + Self::llm_router()
             + Self::mariadb_router()
     }
 }
